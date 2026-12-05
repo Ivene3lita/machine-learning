@@ -1,111 +1,63 @@
 import joblib
+import numpy as np
 import pandas as pd
 import streamlit as st
 
 st.set_page_config(
-    page_title="Borrower Default Risk Predictor",
-    page_icon="💳",
-    layout="centered",
+    page_title="Maternal Health Risk Triage",
+    page_icon="🩺",
+    layout="centered"
 )
 
-st.title("Borrower Next-Month Default Predictor")
-st.caption("CS4232 — Credit Risk Decision Support App")
-
+st.title("Antenatal Maternal Health Risk Triage")
+st.caption("CS4232 Track B — DataHarbor Analytics Decision Support Prototype")
 
 @st.cache_resource
-def load_pipeline():
-    return joblib.load("borrower_model.joblib")
+def load_artifact():
+    return joblib.load("maternal_risk_model.joblib")
 
+artifact = load_artifact()
+model = artifact["model"]
+risk_order = artifact["risk_order"]
 
-model = load_pipeline()
+st.subheader("Enter Patient Antenatal Vitals")
 
-st.subheader("New Borrower Details")
+col1, col2 = st.columns(2)
+with col1:
+    age = st.number_input("Age (years)", min_value=10, max_value=70, value=28, step=1)
+    systolic_bp = st.number_input("Systolic BP (mmHg)", min_value=60, max_value=220, value=120, step=1)
+    diastolic_bp = st.number_input("Diastolic BP (mmHg)", min_value=40, max_value=140, value=80, step=1)
 
-c1, c2, c3 = st.columns(3)
-with c1:
-    limit_bal = st.number_input("Credit Limit (LIMIT_BAL)", min_value=1000, max_value=2000000, value=100000, step=5000)
-    age = st.number_input("Age", min_value=18, max_value=100, value=32, step=1)
-    sex = st.selectbox("Sex", options=[1, 2], format_func=lambda x: "1 - Male" if x == 1 else "2 - Female")
+with col2:
+    bs = st.number_input("Blood Sugar / BS (mmol/L)", min_value=2.0, max_value=25.0, value=7.0, step=0.1)
+    body_temp = st.number_input("Body Temperature (°F)", min_value=95.0, max_value=106.0, value=98.0, step=0.1)
+    heart_rate = st.number_input("Heart Rate (bpm)", min_value=40, max_value=160, value=76, step=1)
 
-with c2:
-    education = st.selectbox(
-        "Education",
-        options=[1, 2, 3, 4],
-        format_func=lambda x: {1: "1 - Graduate School", 2: "2 - University", 3: "3 - High School", 4: "4 - Others"}[x],
-    )
-    marriage = st.selectbox(
-        "Marriage",
-        options=[1, 2, 3],
-        format_func=lambda x: {1: "1 - Married", 2: "2 - Single", 3: "3 - Others"}[x],
-    )
-    pay_0 = st.selectbox(
-        "Last Month Repayment Status (PAY_0)",
-        options=[-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8],
-        index=2,
-        help="-1 = pay duly, 0 = revolving/no delay, 1 = 1 month delay, 2 = 2 months delay, etc.",
-    )
+if st.button("Predict Risk Level", type="primary"):
+    input_df = pd.DataFrame([{
+        "Age": age,
+        "SystolicBP": systolic_bp,
+        "DiastolicBP": diastolic_bp,
+        "BS": bs,
+        "BodyTemp": body_temp,
+        "HeartRate": heart_rate
+    }])
 
-with c3:
-    bill_amt1 = st.number_input("Latest Bill Amount (BILL_AMT1)", min_value=-50000, max_value=2000000, value=25000, step=1000)
-    pay_amt1 = st.number_input("Latest Payment Amount (PAY_AMT1)", min_value=0, max_value=2000000, value=5000, step=500)
-    threshold = st.slider("Default Probability Threshold", min_value=0.10, max_value=0.90, value=0.50, step=0.05)
-
-with st.expander("Optional: Prior 5 Months History (PAY_2–PAY_6, BILL_AMT2–6, PAY_AMT2–6)"):
-    pay_2 = st.number_input("PAY_2", value=pay_0, step=1)
-    pay_3 = st.number_input("PAY_3", value=0, step=1)
-    pay_4 = st.number_input("PAY_4", value=0, step=1)
-    pay_5 = st.number_input("PAY_5", value=0, step=1)
-    pay_6 = st.number_input("PAY_6", value=0, step=1)
-    bill_amt2 = st.number_input("BILL_AMT2", value=bill_amt1, step=1000)
-    bill_amt3 = st.number_input("BILL_AMT3", value=bill_amt1, step=1000)
-    bill_amt4 = st.number_input("BILL_AMT4", value=bill_amt1, step=1000)
-    bill_amt5 = st.number_input("BILL_AMT5", value=bill_amt1, step=1000)
-    bill_amt6 = st.number_input("BILL_AMT6", value=bill_amt1, step=1000)
-    pay_amt2 = st.number_input("PAY_AMT2", value=pay_amt1, step=500)
-    pay_amt3 = st.number_input("PAY_AMT3", value=pay_amt1, step=500)
-    pay_amt4 = st.number_input("PAY_AMT4", value=pay_amt1, step=500)
-    pay_amt5 = st.number_input("PAY_AMT5", value=pay_amt1, step=500)
-    pay_amt6 = st.number_input("PAY_AMT6", value=pay_amt1, step=500)
-
-if st.button("Predict Default Risk", type="primary"):
-    borrower_df = pd.DataFrame(
-        [
-            {
-                "LIMIT_BAL": limit_bal,
-                "SEX": sex,
-                "EDUCATION": education,
-                "MARRIAGE": marriage,
-                "AGE": age,
-                "PAY_0": pay_0,
-                "PAY_2": pay_2,
-                "PAY_3": pay_3,
-                "PAY_4": pay_4,
-                "PAY_5": pay_5,
-                "PAY_6": pay_6,
-                "BILL_AMT1": bill_amt1,
-                "BILL_AMT2": bill_amt2,
-                "BILL_AMT3": bill_amt3,
-                "BILL_AMT4": bill_amt4,
-                "BILL_AMT5": bill_amt5,
-                "BILL_AMT6": bill_amt6,
-                "PAY_AMT1": pay_amt1,
-                "PAY_AMT2": pay_amt2,
-                "PAY_AMT3": pay_amt3,
-                "PAY_AMT4": pay_amt4,
-                "PAY_AMT5": pay_amt5,
-                "PAY_AMT6": pay_amt6,
-            }
-        ]
-    )
-
-    probs = model.predict_proba(borrower_df)[0]
-    p_no_default = float(probs[0])
-    p_default = float(probs[1])
-    pred_class = 1 if p_default >= threshold else 0
-    pred_label = "Default (1)" if pred_class == 1 else "No Default (0)"
+    pred_code = int(model.predict(input_df)[0])
+    pred_label = risk_order[pred_code]
 
     st.divider()
-    st.subheader(f"Predicted Class: **{pred_label}**")
-    col_a, col_b = st.columns(2)
-    col_a.metric("No Default (0) Probability", f"{p_no_default:.2%}")
-    col_b.metric("Default (1) Probability", f"{p_default:.2%}")
+    st.subheader(f"Predicted Risk Level: **{pred_label.upper()}**")
+
+    if hasattr(model, "predict_proba"):
+        probs = model.predict_proba(input_df)[0]
+        prob_df = pd.DataFrame({
+            "Risk Level": risk_order,
+            "Probability": np.round(probs, 4)
+        })
+        st.dataframe(prob_df, use_container_width=True, hide_index=True)
+
+st.info(
+    "**Clinical Disclaimer:** This prototype supports antenatal screening demonstrations and "
+    "does not replace clinical judgment or emergency obstetric evaluation."
+)
